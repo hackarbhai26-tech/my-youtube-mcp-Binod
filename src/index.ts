@@ -14,7 +14,7 @@ app.use(express.json({ limit: "1mb" }));
 app.get("/health", (_req, res) => res.json({ ok: true, service: "youtube-mcp-server-binod" }));
 
 app.post("/admin/users", async (req, res) => {
-  const apiKey = req.header("authorization")?.replace(/^Bearer\\s+/i, "");
+  const apiKey = req.header("authorization")?.replace(/^Bearer\s+/i, "");
   const caller = await resolveUser(apiKey);
   if (caller !== "admin") return res.status(403).json({ error: "Admin API key required" });
   const userId = String(req.body?.userId ?? "").trim();
@@ -86,8 +86,8 @@ function makeServer(userId: string) {
   });
 
   server.tool("youtube_get_analytics", "Get channel analytics for a date range.", {
-    startDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
-    endDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/)
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
   }, async ({ startDate, endDate }) => {
     const yt = await getAnalytics(userId);
     const response = await yt.reports.query({
@@ -116,7 +116,7 @@ function makeServer(userId: string) {
 
 app.post("/mcp", async (req, res) => {
   try {
-    const apiKey = req.header("authorization")?.replace(/^Bearer\\s+/i, "");
+    const apiKey = req.header("authorization")?.replace(/^Bearer\s+/i, "");
     const userId = await resolveUser(apiKey);
     if (!userId) return res.status(401).json({ error: "A valid Bearer API key is required" });
     const server = makeServer(userId);
