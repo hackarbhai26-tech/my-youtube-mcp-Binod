@@ -37,10 +37,10 @@ Health check: `http://localhost:3000/health`
 
 ## Connect Google / YouTube
 
-Use the bootstrap API key to start OAuth:
+First create a user key with the admin API key using `POST /admin/users`. Save the returned key securely. Then use that user's key to start OAuth:
 
 ```bash
-curl -H "Authorization: Bearer YOUR_BOOTSTRAP_API_KEY" \
+curl -H "Authorization: Bearer YOUR_USER_API_KEY" \
   "http://localhost:3000/oauth/google/start"
 ```
 
@@ -68,10 +68,10 @@ For multi-provider failover, configure both deployments to use the same managed 
 
 - Never commit `.env`, OAuth secrets, API keys or user tokens.
 - Always use HTTPS in production.
-- The bootstrap setup currently provisions only the `admin` identity. Do not issue a shared admin key to public users. Build per-user signup and API-key issuance before public onboarding.
+- The bootstrap setup provisions the `admin` identity. The admin can create isolated user identities using `POST /admin/users` with JSON body `{ "userId": "creator_01" }`. The response contains a new API key shown once. Each user uses their own key to start OAuth and call `/mcp`. Protect the admin key carefully; public self-service signup and admin UI are not included yet.
 - OAuth state is one-time and expires after 10 minutes.
 - Tokens are encrypted at rest with AES-256-GCM.
-- OAuth scopes and Google verification must be reviewed before production. Playlist creation requires an appropriate write scope; the default OAuth scopes are read-only, so playlist creation is not enabled until that scope is added and consent is re-authorized.
+- The OAuth flow requests YouTube write access plus read-only Analytics access. Google OAuth verification and policy review are required before broad public distribution.
 - YouTube features are subject to Google API quota, permissions, account eligibility and YouTube policies.
 - Add rate limiting, request auditing, key rotation, backups, monitoring, CSRF protections, automated tests and an independent security review before public launch.
 
