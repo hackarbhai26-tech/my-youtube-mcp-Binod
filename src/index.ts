@@ -6,7 +6,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { z } from "zod";
 import { migrate, pool } from "./db.js";
 import { hashApiKey, resolveUser } from "./security.js";
-import { getAnalytics, getYouTube, oauthClient, saveTokens } from "./youtube.js";
+import { getAnalytics, getYouTube, identifyChannel, listConnectedChannels, oauthClient, saveTokens, setActiveChannel } from "./youtube.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -87,7 +87,9 @@ app.get("/oauth/google/callback", async (req, res) => {
     );
     if (!result.rowCount) return res.status(400).send("Invalid or expired OAuth state.");
     const { tokens } = await oauthClient().getToken(code);
-    await saveTokens(String(result.rows[0].user_id), tokens);
+    const userId = String(result.rows[0].user_id);
+    const identity = await identifyChannel(tokens);
+    await saveTokens(userId, identity.channelId, identity.title, tokens);
     return res.send("YouTube account connected. You may close this page.");
   } catch (error) {
     console.error("OAuth callback failed", error);
@@ -102,7 +104,17 @@ function textResult(value: unknown) {
 function createMcpServer(userId: string) {
   const server = new McpServer({ name: "youtube-mcp-server-binod", version: "1.0.0" });
 
-  server.tool("youtube_get_my_channel", "Get the connected channel profile, statistics and uploads playlist.", {}, async () => {
+  server.tool("youtube_list_connected_channels", "List every YouTube channel connected to this API key and show which one is active.", {}, async () => {
+    return textResult(await listConnectedChannels(userId));
+  });
+
+  server.tool("youtube_set_active_channel", "Switch the active YouTube channel. All channel-management tools will use this channel until switched again.", {
+    channelId: z.string().min(1)
+  }, async ({ channelId }) => {
+    return textResult(await setActiveChannel(userId, channelId));
+  });
+
+  server.tool("youtube_get_my_channel", "Get the active connected channel profile, statistics and uploads playlist.", {}, async () => {
     const yt = await getYouTube(userId);
     const r = await yt.channels.list({ part: ["snippet", "statistics", "contentDetails"], mine: true });
     return textResult(r.data.items ?? []);
