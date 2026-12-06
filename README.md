@@ -6,6 +6,8 @@ A self-hostable YouTube integration for MCP clients. It uses the official YouTub
 
 - MCP Streamable HTTP endpoint: `POST /mcp`
 - Per-user Bearer API keys, with admin-only user provisioning
+- Multiple YouTube channels per API user, with separately encrypted OAuth tokens
+- MCP tools to list connected channels and switch the active channel
 - Google OAuth 2.0 authorization-code flow with one-time, expiring state
 - AES-256-GCM encrypted OAuth token storage in PostgreSQL
 - Health endpoint at `GET /health`
@@ -14,17 +16,19 @@ A self-hostable YouTube integration for MCP clients. It uses the official YouTub
 
 ## MCP tools
 
-1. `youtube_get_my_channel`
-2. `youtube_search_videos`
-3. `youtube_list_my_videos`
-4. `youtube_get_analytics`
-5. `youtube_list_playlists`
-6. `youtube_create_playlist`
-7. `youtube_add_video_to_playlist`
-8. `youtube_list_video_comments`
-9. `youtube_reply_to_comment`
-10. `youtube_update_video`
-11. `youtube_delete_video` — requires `confirm=true`
+1. `youtube_list_connected_channels`
+2. `youtube_set_active_channel`
+3. `youtube_get_my_channel`
+4. `youtube_search_videos`
+5. `youtube_list_my_videos`
+6. `youtube_get_analytics`
+7. `youtube_list_playlists`
+8. `youtube_create_playlist`
+9. `youtube_add_video_to_playlist`
+10. `youtube_list_video_comments`
+11. `youtube_reply_to_comment`
+12. `youtube_update_video`
+13. `youtube_delete_video` — requires `confirm=true`
 
 Tool availability depends on Google OAuth scopes, channel permissions, API quota, and YouTube policy. This project does not bypass YouTube restrictions.
 
@@ -78,7 +82,7 @@ curl -H "Authorization: Bearer YOUR_BOOTSTRAP_API_KEY" \
   https://YOUR_HOST/oauth/google/start
 ```
 
-Open the returned `authorizationUrl` and approve access.
+Open the returned `authorizationUrl` and approve access. During Google account selection, choose the YouTube channel/brand account you want to connect. Repeat the OAuth flow to add another channel to the same API user. The callback stores each channel separately and makes the newly connected channel active. Use `youtube_list_connected_channels` to see connections and `youtube_set_active_channel` with its `channelId` to switch. Existing single-channel token records are migrated into the new channel table when the account is next connected or used.
 
 ## Create separate user keys
 
