@@ -26,7 +26,7 @@ app.get("/oauth/google/start", async (req, res) => {
   await pool.query("INSERT INTO oauth_states(state,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '10 minutes')", [state,userId]);
   const url = oauthClient().generateAuthUrl({
     access_type: "offline", prompt: "consent", state,
-    scope: ["https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/yt-analytics.readonly"]
+    scope: ["https://www.googleapis.com/auth/youtube","https://www.googleapis.com/auth/yt-analytics.readonly"]
   });
   res.json({ authorizationUrl: url, expiresInSeconds: 600 });
 });
