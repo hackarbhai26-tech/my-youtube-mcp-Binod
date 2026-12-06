@@ -1,8 +1,8 @@
 {
   "name": "youtube-mcp-server-binod",
-  "version": "0.1.0",
-  "private": true,
-  "description": "Multi-user YouTube MCP server using Streamable HTTP",
+  "version": "1.0.0",
+  "private": false,
+  "description": "Self-hostable YouTube MCP server with Google OAuth and Streamable HTTP",
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
