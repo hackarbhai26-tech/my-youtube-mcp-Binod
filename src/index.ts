@@ -5,13 +5,28 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 import { migrate, pool } from "./db.js";
-import { resolveUser } from "./security.js";
+import { hashApiKey, resolveUser } from "./security.js";
 import { getAnalytics, getConsentUrl, getYouTube, oauthClient, saveTokens } from "./youtube.js";
 
 const app = express();
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "youtube-mcp-server-binod" }));
+
+app.post("/admin/users", async (req, res) => {
+  const apiKey = req.header("authorization")?.replace(/^Bearer\\s+/i, "");
+  const caller = await resolveUser(apiKey);
+  if (caller !== "admin") return res.status(403).json({ error: "Admin API key required" });
+  const userId = String(req.body?.userId ?? "").trim();
+  if (!/^[a-zA-Z0-9_-]{3,64}$/.test(userId)) return res.status(400).json({ error: "userId must be 3-64 characters: letters, numbers, _ or -" });
+  const newKey = randomBytes(32).toString("base64url");
+  try {
+    await pool.query("INSERT INTO app_users(id, api_key_hash) VALUES($1,$2)", [userId, hashApiKey(newKey)]);
+    return res.status(201).json({ userId, apiKey: newKey, warning: "Copy this API key now. It is shown only once." });
+  } catch {
+    return res.status(409).json({ error: "User already exists or could not be created" });
+  }
+});
 
 app.get("/oauth/google/start", async (req, res) => {
   const apiKey = req.header("authorization")?.replace(/^Bearer\s+/i, "");
