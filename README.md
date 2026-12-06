@@ -1,86 +1,103 @@
-# YouTube MCP Server Binod
+# YouTube MCP Server Binod — Full Advanced
 
-Multi-user foundation for connecting AI clients to YouTube through Model Context Protocol (MCP) over Streamable HTTP.
+A multi-user YouTube integration server for MCP clients using Streamable HTTP.
 
-## Current implementation (starter release)
+## Implemented
 
-- MCP endpoint: `POST /mcp` (stateless Streamable HTTP)
-- Bearer API-key authentication, mapped to an application user
-- Per-user Google OAuth token storage encrypted with AES-256-GCM
-- Tools: channel details, public video search, uploads list, channel analytics, create playlist
-- Health endpoint: `GET /health`
-- PostgreSQL persistence
-- Docker, Render Blueprint, Railway configuration
+- Stateless MCP Streamable HTTP endpoint at `POST /mcp`
+- Per-user Bearer API keys; admin-only user provisioning at `POST /admin/users`
+- Google OAuth 2.0 authorization-code flow with one-time, 10-minute state
+- AES-256-GCM encrypted OAuth token storage in PostgreSQL
+- MCP tools:
+  - `youtube_get_my_channel`
+  - `youtube_search_videos`
+  - `youtube_list_my_videos`
+  - `youtube_get_analytics`
+  - `youtube_create_playlist`
+  - `youtube_update_playlist`
+  - `youtube_delete_playlist`
+  - `youtube_add_video_to_playlist`
+  - `youtube_update_video`
+  - `youtube_delete_video` (explicit confirmation required)
+  - `youtube_list_video_comments`
+  - `youtube_reply_to_comment`
+- Health endpoint, Dockerfile, Render Blueprint, Railway config, GitHub Actions build workflow
 
-**Status:** initial starter foundation; not yet a complete enterprise/public SaaS release. Public self-service signup, per-user API-key issuance, admin UI, billing, rate limiting, audit logging, key rotation, comprehensive tests and full YouTube feature coverage remain to be implemented and security-reviewed.
+## Important release status
+
+This is a **Full Advanced starter implementation**, not a finished enterprise SaaS or fully audited production service. Thumbnail upload, captions management, live broadcast controls, self-service public signup, admin dashboard, billing, rate limiting, audit log, API key rotation/revocation, comprehensive integration tests and operational failover remain future work. Do not advertise these as currently implemented.
 
 ## Requirements
 
 - Node.js 20+
-- PostgreSQL
+- PostgreSQL 14+
 - Google Cloud project with YouTube Data API v3 and YouTube Analytics API enabled
-- Google OAuth 2.0 Web application credentials
+- OAuth 2.0 Web application credentials
 
 ## Local setup
 
 1. Copy `.env.example` to `.env`.
 2. Set `DATABASE_URL`, `TOKEN_ENCRYPTION_KEY` (64 hex characters), `BOOTSTRAP_API_KEY` (long random secret), and Google OAuth values.
-3. In Google Cloud Console, add `http://localhost:3000/oauth/google/callback` as an authorized redirect URI.
-4. Run:
+3. Set Google OAuth redirect URI to `http://localhost:3000/oauth/google/callback`.
+4. Run `npm install`, then `npm run dev`.
+5. Check `GET http://localhost:3000/health`.
+
+## Create a user API key
+
+The bootstrap API key provisions the initial admin identity. Use it to create a distinct key for each user:
 
 ```bash
-npm install
-npm run dev
+curl -X POST http://localhost:3000/admin/users \
+  -H "Authorization: Bearer YOUR_BOOTSTRAP_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"userId":"creator_01"}'
 ```
 
-Health check: `http://localhost:3000/health`
+Copy the returned API key immediately; it is only returned once. Each user must use their own key. Never distribute the admin key.
 
-## Connect Google / YouTube
-
-First create a user key with the admin API key using `POST /admin/users`. Save the returned key securely. Then use that user's key to start OAuth:
+## Connect a user's Google account
 
 ```bash
 curl -H "Authorization: Bearer YOUR_USER_API_KEY" \
-  "http://localhost:3000/oauth/google/start"
+  http://localhost:3000/oauth/google/start
 ```
 
-Open the returned `authorizationUrl`, grant consent, and return to the MCP endpoint using the same API key.
+Open the returned `authorizationUrl` in a browser and approve the requested YouTube and Analytics scopes. The callback stores that user's encrypted tokens.
 
-## MCP client configuration
+## MCP client
 
-- URL: `https://YOUR-HOST/mcp`
+- Endpoint: `https://YOUR_HOST/mcp`
 - Transport: Streamable HTTP
-- Header: `Authorization: Bearer YOUR_API_KEY`
+- Header: `Authorization: Bearer YOUR_USER_API_KEY`
+
+Each MCP request is bound to the user represented by its API key.
 
 ## Deployment
 
 ### Render
 
-Create a Blueprint from this repository. Render reads `render.yaml`, provisions PostgreSQL, and builds the Docker image. Add the secret variables in the Render dashboard.
+Create a Blueprint from this repository using `render.yaml`. Configure `TOKEN_ENCRYPTION_KEY`, `BOOTSTRAP_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` as secrets. After Render assigns a domain, update the Google OAuth redirect URI to `https://YOUR_RENDER_DOMAIN/oauth/google/callback` and update `GOOGLE_REDIRECT_URI` to exactly match.
 
 ### Railway
 
-Deploy this repository using the Dockerfile. Add a PostgreSQL service and set `DATABASE_URL` plus the other environment variables.
+Deploy from this repository using the Dockerfile and `railway.toml`. Add PostgreSQL and configure the same required environment variables. Update the Google OAuth redirect URI for the Railway domain if using Railway as the active deployment.
 
-For multi-provider failover, configure both deployments to use the same managed PostgreSQL database and identical encryption/auth secrets. Do not use separate databases if users must share state.
+### Running both providers
 
-## Security / limitations
+For true failover, both deployments must share one externally reachable managed PostgreSQL database and identical encryption/auth secrets. Separate databases create separate user/token state and are not automatic failover. Avoid running both active against independent databases.
 
-- Never commit `.env`, OAuth secrets, API keys or user tokens.
-- Always use HTTPS in production.
-- The bootstrap setup provisions the `admin` identity. The admin can create isolated user identities using `POST /admin/users` with JSON body `{ "userId": "creator_01" }`. The response contains a new API key shown once. Each user uses their own key to start OAuth and call `/mcp`. Protect the admin key carefully; public self-service signup and admin UI are not included yet.
-- OAuth state is one-time and expires after 10 minutes.
-- Tokens are encrypted at rest with AES-256-GCM.
-- The OAuth flow requests YouTube write access plus read-only Analytics access. Google OAuth verification and policy review are required before broad public distribution.
-- YouTube features are subject to Google API quota, permissions, account eligibility and YouTube policies.
-- Add rate limiting, request auditing, key rotation, backups, monitoring, CSRF protections, automated tests and an independent security review before public launch.
+## Security and API limitations
 
-## Roadmap
+- Never commit `.env`, OAuth client secrets, API keys or user tokens.
+- Use HTTPS in production.
+- Keep admin bootstrap credentials private.
+- The OAuth flow currently requests the broad YouTube scope and read-only Analytics scope. Google verification, consent-screen publishing and policy compliance are required before broad public distribution.
+- YouTube API features depend on Google OAuth grants, project quota, channel eligibility and YouTube policies. Some actions may be rejected for restricted channels or unsupported content.
+- Before public launch add rate limits, audit logging, key rotation/revocation, user self-service onboarding, abuse prevention, monitoring, backups, security review and integration tests.
 
-1. Per-user signup, API key lifecycle and admin dashboard
-2. Complete OAuth scopes and channel/video/playlist/comment/caption/thumbnail/live-stream tools
-3. Rate limits, audit logs, abuse prevention and billing/quotas
-4. Integration tests, CI security scanning and production deployment validation
+## Environment variables
+
+See `.env.example`. Generate encryption key using `openssl rand -hex 32` and generate a unique high-entropy bootstrap key. Do not reuse example values.
 
 ## License
 
