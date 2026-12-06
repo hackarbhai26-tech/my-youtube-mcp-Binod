@@ -30,7 +30,7 @@ export async function identifyChannel(tokens: Tokens) {
   auth.setCredentials(tokens);
   const yt = google.youtube({ version: "v3", auth });
   const result = await yt.channels.list({
-    part: ["snippet", "id"],
+    part: ["snippet"],
     mine: true,
     maxResults: 50
   });
@@ -45,6 +45,23 @@ export async function saveTokens(
   channelTitle: string,
   tokens: Tokens
 ) {
+  // Preserve the original single-channel connection when upgrading an existing database.
+  const legacy = await pool.query(
+    "SELECT encrypted_tokens FROM google_tokens WHERE user_id=$1",
+    [userId]
+  );
+  if (legacy.rowCount) {
+    const legacyTokens = decryptJson<Tokens>(legacy.rows[0].encrypted_tokens);
+    const legacyIdentity = await identifyChannel(legacyTokens);
+    if (legacyIdentity.channelId !== channelId) {
+      await pool.query(
+        `INSERT INTO google_channel_tokens(user_id, channel_id, channel_title, encrypted_tokens)
+         VALUES($1,$2,$3,$4) ON CONFLICT(user_id, channel_id) DO NOTHING`,
+        [userId, legacyIdentity.channelId, legacyIdentity.title, encryptJson(legacyTokens)]
+      );
+    }
+    await pool.query("DELETE FROM google_tokens WHERE user_id=$1", [userId]);
+  }
   const previous = await pool.query(
     "SELECT encrypted_tokens FROM google_channel_tokens WHERE user_id=$1 AND channel_id=$2",
     [userId, channelId]
